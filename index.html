@@ -187,6 +187,31 @@
   .file-log .ok { color: #1e3a8a; }
   .file-log .skip { color: #9ca3af; }
 
+  .pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid #e5e7eb;
+  }
+  .pagination-info { font-size: 12px; color: #6b7280; }
+  .pagination-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .pagination-controls button {
+    background: #fff;
+    color: #1e3a5f;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+    margin: 0;
+  }
+  .pagination-controls button:hover:not(:disabled) { background: #e5e9f0; }
+  .pagination-controls button.active { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
+  .pagination-controls button:disabled { opacity: .4; cursor: not-allowed; }
+
   #tableWrap { overflow-x: auto; max-height: 74vh; overflow-y: auto; }
   #tableWrap table th { position: sticky; top: 0; z-index: 1; cursor: pointer; user-select: none; }
   #tableWrap table th:hover { background: #e5e9f0; }
@@ -495,6 +520,8 @@
   let allEntries = [];
   let filtered = [];
   let sortState = { key: null, dir: 1 };
+  const PAGE_SIZE = 100;
+  let pageState = { page: 1 };
 
   // ---------- 즐겨찾기 (localStorage에 영구 저장) ----------
   const FAV_STORAGE_KEY = 'mibExplorerFavorites';
@@ -1347,14 +1374,17 @@
             <tbody id="tbody"></tbody>
           </table>
         </div>
+        <div id="paginationBar" class="pagination-bar"></div>
       </div>
     `;
 
-    document.getElementById('searchInput').addEventListener('input', renderTable);
-    document.getElementById('fileFilter').addEventListener('change', renderTable);
-    document.getElementById('deviceFilter')?.addEventListener('change', renderTable);
-    document.getElementById('kindFilter').addEventListener('change', renderTable);
-    document.getElementById('favOnlyFilter').addEventListener('change', renderTable);
+    const resetPageAnd = (fn) => () => { pageState.page = 1; fn(); };
+
+    document.getElementById('searchInput').addEventListener('input', resetPageAnd(renderTable));
+    document.getElementById('fileFilter').addEventListener('change', resetPageAnd(renderTable));
+    document.getElementById('deviceFilter')?.addEventListener('change', resetPageAnd(renderTable));
+    document.getElementById('kindFilter').addEventListener('change', resetPageAnd(renderTable));
+    document.getElementById('favOnlyFilter').addEventListener('change', resetPageAnd(renderTable));
     document.querySelectorAll('#tableWrap thead th[data-key]').forEach(th => {
       th.addEventListener('click', () => {
         const key = th.getAttribute('data-key');
@@ -1365,6 +1395,7 @@
         arrow.className = 'arrow';
         arrow.textContent = sortState.dir === 1 ? '▲' : '▼';
         th.appendChild(arrow);
+        pageState.page = 1;
         renderTable();
       });
     });
@@ -1418,14 +1449,24 @@
     }
 
     const tbody = document.getElementById('tbody');
+    const pagBar = document.getElementById('paginationBar');
     if (filtered.length === 0){
       tbody.innerHTML = `<tr><td colspan="${hasDeviceCol ? 9 : 8}" class="empty-state">조건에 맞는 정의가 없습니다.</td></tr>`;
+      if (pagBar) pagBar.innerHTML = '';
       return;
     }
 
-    tbody.innerHTML = filtered.map((e, i) => `
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (pageState.page > totalPages) pageState.page = totalPages;
+    if (pageState.page < 1) pageState.page = 1;
+    const startIdx = (pageState.page - 1) * PAGE_SIZE;
+    const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+    tbody.innerHTML = pageItems.map((e, i) => {
+      const idx = startIdx + i;
+      return `
       <tr>
-        <td class="fav-cell"><button type="button" class="fav-btn ${isFavorite(e) ? 'active' : ''}" data-idx="${i}" title="즐겨찾기">${isFavorite(e) ? '★' : '☆'}</button></td>
+        <td class="fav-cell"><button type="button" class="fav-btn ${isFavorite(e) ? 'active' : ''}" data-idx="${idx}" title="즐겨찾기">${isFavorite(e) ? '★' : '☆'}</button></td>
         ${hasDeviceCol ? `<td>${e.device ? `<span class="device-badge device-${escHtml(e.deviceCode||'other')}">${escHtml(e.device)}</span>` : ''}</td>` : ''}
         <td class="file-cell">${fileCellHtml(e.fileName)}</td>
         <td class="name-cell">${escHtml(e.name)}<span class="kind-tag">${escHtml(e.kind)}</span></td>
@@ -1434,11 +1475,12 @@
         <td>${e.access ? `<span class="access-badge ${accessClass(e.access)}">${escHtml(e.access)}</span>` : ''}</td>
         <td>${e.status ? `<span class="status-badge ${statusClass(e.status)}">${escHtml(e.status)}</span>` : ''}</td>
         <td class="desc-cell">
-          <span class="desc-text" data-idx="${i}"${e.description ? ` data-desc="${escHtml(e.description)}" title="클릭하면 한국어로 번역됩니다"` : ''}>${escHtml(e.description) || '—'}</span>
-          ${e.description && e.description.length > 140 ? '<span class="toggle" data-idx="'+i+'">더 보기</span>' : ''}
+          <span class="desc-text" data-idx="${idx}"${e.description ? ` data-desc="${escHtml(e.description)}" title="클릭하면 한국어로 번역됩니다"` : ''}>${escHtml(e.description) || '—'}</span>
+          ${e.description && e.description.length > 140 ? '<span class="toggle" data-idx="'+idx+'">더 보기</span>' : ''}
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
     tbody.querySelectorAll('.toggle').forEach(el => {
       el.addEventListener('click', () => {
@@ -1457,6 +1499,49 @@
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-idx'));
         toggleFavorite(filtered[idx]);
+      });
+    });
+
+    renderPagination(pagBar, totalPages, filtered.length, startIdx, pageItems.length);
+  }
+
+  function renderPagination(pagBar, totalPages, totalCount, startIdx, shownCount){
+    if (!pagBar) return;
+    if (totalPages <= 1){
+      pagBar.innerHTML = `<div class="pagination-info">총 ${totalCount}개 항목</div>`;
+      return;
+    }
+    const page = pageState.page;
+    const rangeStart = startIdx + 1;
+    const rangeEnd = startIdx + shownCount;
+
+    // 표시할 페이지 번호 목록 (현재 페이지 주변 최대 5개)
+    const maxButtons = 5;
+    let from = Math.max(1, page - Math.floor(maxButtons / 2));
+    let to = Math.min(totalPages, from + maxButtons - 1);
+    from = Math.max(1, to - maxButtons + 1);
+    let pageBtns = '';
+    for (let p = from; p <= to; p++){
+      pageBtns += `<button type="button" class="page-btn ${p === page ? 'active' : ''}" data-page="${p}">${p}</button>`;
+    }
+
+    pagBar.innerHTML = `
+      <div class="pagination-info">전체 ${totalCount}개 중 ${rangeStart}-${rangeEnd}번째 표시 (페이지 ${page} / ${totalPages})</div>
+      <div class="pagination-controls">
+        <button type="button" class="page-nav" data-page="1" ${page === 1 ? 'disabled' : ''}>«</button>
+        <button type="button" class="page-nav" data-page="${page - 1}" ${page === 1 ? 'disabled' : ''}>이전</button>
+        ${pageBtns}
+        <button type="button" class="page-nav" data-page="${page + 1}" ${page === totalPages ? 'disabled' : ''}>다음</button>
+        <button type="button" class="page-nav" data-page="${totalPages}" ${page === totalPages ? 'disabled' : ''}>»</button>
+      </div>
+    `;
+
+    pagBar.querySelectorAll('[data-page]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = Number(btn.getAttribute('data-page'));
+        if (!p || p < 1 || p > totalPages || p === pageState.page) return;
+        pageState.page = p;
+        renderTable();
       });
     });
   }
