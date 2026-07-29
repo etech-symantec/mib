@@ -212,6 +212,8 @@
   .pagination-controls button.active { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
   .pagination-controls button:disabled { opacity: .4; cursor: not-allowed; }
 
+  .desc-hint { font-size: 10px; font-weight: 400; color: #9ca3af; margin-left: 2px; }
+
   #tableWrap { overflow-x: auto; max-height: 74vh; overflow-y: auto; }
   #tableWrap table th { position: sticky; top: 0; z-index: 1; cursor: pointer; user-select: none; }
   #tableWrap table th:hover { background: #e5e9f0; }
@@ -1368,7 +1370,7 @@
                 <th data-key="syntax">Syntax</th>
                 <th data-key="access">Access</th>
                 <th data-key="status">Status</th>
-                <th data-key="description">Description</th>
+                <th data-key="description">Description <span class="desc-hint" title="설명을 클릭하면 한국어로 번역됩니다">(클릭 시 번역)</span></th>
               </tr>
             </thead>
             <tbody id="tbody"></tbody>
@@ -1386,7 +1388,8 @@
     document.getElementById('kindFilter').addEventListener('change', resetPageAnd(renderTable));
     document.getElementById('favOnlyFilter').addEventListener('change', resetPageAnd(renderTable));
     document.querySelectorAll('#tableWrap thead th[data-key]').forEach(th => {
-      th.addEventListener('click', () => {
+      th.addEventListener('click', (ev) => {
+        if (ev.target.closest('.desc-hint')) return;
         const key = th.getAttribute('data-key');
         if (sortState.key === key){ sortState.dir *= -1; }
         else { sortState.key = key; sortState.dir = 1; }
